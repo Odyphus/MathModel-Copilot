@@ -1,6 +1,6 @@
 # Contributing
 
-This is a local review candidate; no public contribution destination or maintainer identity is confirmed. Prepare a local patch and its evidence. Do not upload private workspaces, official attachments or credentials.
+The GitHub Preview is maintained at [Odyphus/MathModel-Copilot](https://github.com/Odyphus/MathModel-Copilot). Include a small reproduction and test results with your change. Keep private workspaces, official attachments and credentials out of public reports and patches.
 
 Read [AGENTS.md](AGENTS.md), [LICENSE_SCOPE.md](LICENSE_SCOPE.md) and [docs/MAINTENANCE.md](docs/MAINTENANCE.md). Preserve the canonical Store transactions, immutable object versions, original tests and failure boundaries. A UI, Git merge or status label must not manufacture verified evidence.
 
@@ -16,4 +16,4 @@ Use the interpreter inside `.venv` in the last two commands. Full historical reg
 
 Change only the affected behavior, retain a reproducible failing case and rerun that path. Record actual commands, interpreter/platform, expected and actual output, and remaining unexecuted checks. CI files describe intended automation; only a completed CI run proves execution.
 
-Patch descriptions should explain the user-visible problem, resulting behavior, relevant tests and risks. Use the provided PR template when a repository is eventually selected. Keep reports from human review, independent Agent review, runtime execution and static checks separate.
+Use the repository's pull request template to explain the user-visible problem, resulting behavior, relevant tests and risks. Keep reports from human review, independent Agent review, runtime execution and static checks separate.

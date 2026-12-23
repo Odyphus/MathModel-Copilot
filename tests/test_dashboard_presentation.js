@@ -4,6 +4,32 @@ const assert=require('node:assert/strict');
 const ui=require('../dashboard/app.js');
 function sample(){return {identity:{problem:{evaluation_mode:'historical_benchmark'}},objects:{},tasks:{},requirements:{},status:{requirements:{rows:[],questions:{}},current_task:null,blockers:[],next_action:'执行当前文件的论文与交付审计',submission:{ready:false,state:'checked',blockers:[],audit_id:null}}};}
 function object(kind,status,extra={}){return {id:'record@1',kind,status,effective_status:status,is_current:true,payload:{question:'Q1'},current_errors:[],...extra};}
+test('team brief only exposes controlled labels and currently usable result counts',()=>{
+  const v=sample();
+  v.identity.title='private project';
+  v.checked_at='2026-12-23T00:01:00Z';
+  v.status.requirements={total:2,verified:1,questions:{Q1:'verified',Q2:'pending',Q3:'pending'},
+    rows:[{id:'req-a',question:'Q1',status:'verified'},{id:'req-b',question:'Q2',status:'pending'}]};
+  v.objects={a:object('ResultRecord','verified'),b:object('ResultRecord','verified',{is_current:false}),
+    c:object('ResultRecord','verified',{current_errors:['private/path.txt'],payload:{question:'Q2',secret:'customer@example.org'}})};
+  v.tasks={t:{title:'do not share',requirements:['req-a']}};
+  const output=ui.progressBrief(v);
+  assert.match(output,/当前有 1 份已核验结果，1 项记录需要重新检查/);
+  assert.match(output,/第1问.*1 \/ 1/);
+  assert.match(output,/第2问.*重查/);
+  assert.match(output,/另有 1 问还没列出要求/);
+  assert.match(output,/历史题目练习/);
+  assert.doesNotMatch(output,/private|customer|do not share|record@/);
+  assert.match(output,/还不能确认满足提交条件/);
+});
+test('share check treats same-revision file drift or missing evidence as a change',()=>{
+  const source={project_id:'p',revision:2,state_hash:'s',authority_file_sha256:'a',file_observation_hash:'f',read_only:true};
+  assert(ui.sameBriefSource(source,{...source,checked_at:'later'}));
+  for(const key of Object.keys(source)){
+    assert(!ui.sameBriefSource(source,{...source,[key]:null}));
+    assert(!ui.sameBriefSource(source,{...source,[key]:'changed'}));
+  }
+});
 test('opaque run and project identifiers never become display names',()=>{assert.equal(ui.displayTitle(object('RunRecord','executed',{id:'RUN-bbafc358e568414b@1'})),'第1问的计算记录');assert.equal(ui.projectName({competition:'cumcm',problem:{problem_year:2018,letter:'B'},title:'abcdef1234567890'}),'2018年 · 全国大学生数学建模竞赛 · B题');});
 test('interpretation record names do not label a resolved or historical choice as an open problem',()=>{
   for(const status of ['open','resolved'])for(const is_current of [true,false]){

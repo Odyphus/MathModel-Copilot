@@ -74,7 +74,7 @@ description: MathModel Copilot, an evidence-based mathematical-modeling competit
 ## 需求到证据
 
 1. 从完整真实题面确认 question_count；不要把工况当作小问，不猜未公布题目的全集。每问拆成稳定 ReqID 与逐项输出。发现影响模型或结果的题意歧义、团队假设时，先按统一执行协议用 `interpretation` 登记并关联拟用 ReqID，再处理 ProblemContract；不能先冻结合同，再只把已知歧义留在聊天或阶段 notes。登记后可继续给出候选比较，尚未作出选择不妨碍审题，但中高影响歧义未妥善处理时不得冻结或执行该问。
-2. ModelSpec 绑定当前题意合同、ReqID、公式、参数定义、候选取舍、必需输出和验证计划；ParameterSet 改取值，模型改动须新版本。Data Contract 复用 inventory/passport/split 与不适用理由。读 CSV/XLSX 时按需加载 [数据入口](references/data_adapter.md)，明确单位与时点/区间后用 `data inspect/prepare`；生成文件不自动登记或验证模型。优化/回归选型后分别加载 [优化方法卡](references/methods/linear_optimization.md) 或 [回归方法卡](references/methods/regression.md)，避免为了查一种方法加载整个目录。
+2. ModelSpec 绑定当前题意合同、ReqID、公式、参数定义、候选取舍、必需输出和验证计划；ParameterSet 改取值，模型改动须新版本。Data Contract 复用 inventory/passport/split 与不适用理由。读 CSV/XLSX 时按需加载 [数据入口](references/data_adapter.md)，明确单位与时点/区间后用 `data inspect/prepare`。多行异常可先用 `data inspect --diagnose` 按行列定位。生成文件不自动登记或验证模型。优化/回归选型后分别加载 [优化方法卡](references/methods/linear_optimization.md) 或 [回归方法卡](references/methods/regression.md)，避免为了查一种方法加载整个目录。
 3. Task 指明 requirements、dependencies、depends_on、role、title；Stage 不代替 Task 完成判据。
 4. CodeManifest 锁定文件、entrypoint 和 argv。ValidationPlan 运行前锁定 checker、实际哈希与判据，不得删掉模型预定检查。
 5. `run` 在新目录真正执行，绑定 seed、参数、代码、数据、环境、日志、退出码和输出。v0.1 已验证的执行后端是 Python；生成代码、外部运行声明不等于已执行。

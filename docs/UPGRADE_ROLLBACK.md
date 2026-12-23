@@ -1,8 +1,8 @@
 # 升级、恢复与卸载
 
-v0.2.0-preview.1 保留 v0.1.3 的根状态 schema 4.0 与 copilot 子树 0.1。产品版本和状态 schema 是两件事；安装软件不会自动重写任何项目。
+v0.3.0-preview.3.dev5 继续使用根状态 schema 4.0 与 copilot 子树 0.1。安装新版本不会自动重写任何项目。[历史包和校验值](https://github.com/Odyphus/MathModel-Copilot/tree/main/downloads)可用于回退。
 
-## 已有 v0.1.3 工作区
+## 已有 schema 4.0 工作区
 
 先停止写入端，复制整个工作区到一个新目录，包括隐藏的 `.copilot/`、`state/` 和所有实际输入输出。保留原目录作为恢复点，在副本中用新版执行 `status` 和必要回归。不要把现有项目放进 Python 环境或安装资源目录。`init` 是 create-only，已有权威状态只报告续接，不能用它重置历史。
 

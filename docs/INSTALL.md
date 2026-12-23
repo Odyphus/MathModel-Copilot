@@ -1,6 +1,6 @@
 # 安装与首次使用
 
-当前公开试用包为 **0.3.0-preview.2**。点击 [下载 Skill 压缩包](https://github.com/Odyphus/MathModel-Copilot/raw/refs/heads/main/downloads/MathModel-Copilot-latest.zip)，把它发给能够读写本地文件、执行 Python 的 AI，并说：
+当前公开试用包为 **0.3.0-preview.3.dev5**。点击 [下载 Skill 压缩包](https://github.com/Odyphus/MathModel-Copilot/raw/refs/heads/main/downloads/MathModel-Copilot-latest.zip)，把它发给能够读写本地文件、执行 Python 的 AI，并说：
 
 > 请帮我安装这个 MathModel Copilot Skill。先读取包内安装说明，安装到当前宿主实际使用的 Skill 目录；如果已有同名版本，不要覆盖或删除，先告诉我如何保留旧版并切换。安装完成后，告诉我怎么开始使用和进入教学模式。
 
@@ -8,7 +8,9 @@
 
 ## 先体验：不用安装 Python 分发包
 
-普通用户使用上面的 `MathModel-Copilot-v0.3-Preview.zip`，其中版本和文件清单可从 `RELEASE_METADATA.json` 与 `RELEASE_MANIFEST.json` 核对。维护工具生成的 `runtime-review` 也是同一种运行布局。解压后只有根目录一个 `SKILL.md`，让 AI 读取它即可；需要注册时执行下面的显式安装工具。文件名含 `source-review` 的完整源码包用于维护、测试和插件开发，包含多个不同用途的发现入口，不应整目录复制到宿主的自动 Skill 扫描目录。
+下载 `MathModel-Copilot-latest.zip` 即可。旧链接的 `MathModel-Copilot-v0.3-Preview.zip` 和当前版本号的 ZIP 内容相同。解压后可在 `RELEASE_METADATA.json` 与 `RELEASE_MANIFEST.json` 核对版本和文件清单。整个运行包只有一个 `SKILL.md`，让 AI 读取它即可。需要注册时执行下文的安装工具。
+
+维护工具生成的 `runtime-review` 也是同一种运行布局。文件名含 `source-review` 的完整源码包用于维护、测试和插件开发，包含多个不同用途的发现入口，不应整目录复制到宿主的自动 Skill 扫描目录。
 
 本机已有 Python 3.10+ 时，解压后可以直接读取根目录 `SKILL.md`，用 `python scripts/copilot.py --workspace ../demo-project demo` 开始真实合成演示，再用同一前缀执行 `status` 或 `dashboard --port 8765`。核心、合成示例和建模工作台都使用标准库，不需要先运行 pip。
 

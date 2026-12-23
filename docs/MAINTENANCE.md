@@ -1,6 +1,6 @@
 # 维护与候选构建
 
-版本展示 `0.2.0-preview.1`，Python 分发按 PEP 440 使用 `0.2.0rc5`。它们是同一候选，不是两个发布。使用 rc5 保持 Python 包版本顺序高于原 rc4；Preview 是用户可见阶段名称。元数据维护入口：`pyproject.toml`、`src/mathmodel_copilot/__init__.py`、`.codex-plugin/plugin.json`、`RELEASE_METADATA.json`、README 与 Skill 展示。
+当前版本显示为 `0.3.0-preview.3.dev5`，对应的 Python 版本号为 `0.3.0rc3.dev5`。更新时同时核对 `pyproject.toml`、`src/mathmodel_copilot/__init__.py`、`.codex-plugin/plugin.json`、`RELEASE_METADATA.json`、下载入口和安装说明。固定 ZIP 链接的构建和匿名下载检查见 [GitHub 预览包维护约定](https://github.com/Odyphus/MathModel-Copilot/blob/main/.github/RELEASE.md)。
 
 ## 资源和打包
 
@@ -11,7 +11,8 @@
 `tools/build_release.py` 只生成本地评审包，拒绝 `--public`。它不上传、不发布、不修改许可证状态。ZIP 固定成员时间、排序和权限，包含逐文件 SHA-256 清单并回读 CRC/哈希。输出目录必须为空或不存在，避免覆盖已有包或证据。
 
 ```console
-python tools/build_release.py --output ../fresh-release-directory
+python tools/build_release.py --profile source --output ../fresh-release-directory
+python tools/build_release.py --profile runtime --output ../fresh-runtime-directory
 python -m pip install ".[build]"
 python -m build --wheel --sdist --outdir ../fresh-dist-directory
 ```
@@ -20,7 +21,8 @@ python -m build --wheel --sdist --outdir ../fresh-dist-directory
 
 ```console
 python tools/verify_install.py --output ../fresh-install-verification
-python tools/verify_install.py --archive ../fresh-release-directory/MathModel-Copilot-v0.2.0-preview.1-source-review.zip --output ../fresh-unzip-verification --work-dir ../fresh-unzip-work
+python tools/verify_install.py --archive ../fresh-release-directory/MathModel-Copilot-v0.3.0-preview.3.dev5-source-review.zip --output ../fresh-unzip-verification --work-dir ../fresh-unzip-work
+python tools/verify_install.py --archive ../fresh-runtime-directory/MathModel-Copilot-v0.3.0-preview.3.dev5-runtime-review.zip --output ../fresh-runtime-verification --work-dir ../fresh-runtime-work
 ```
 
 验收需在已安装 `build` extra 的环境运行；候选安装环境由工具另建。证据与工作目录须互相独立、为空且位于源码树外；工具拒绝覆盖已有结果。`result.json` 记录执行环境、候选与分发包哈希、每项实际状态和剩余发行阻塞。ZIP 构建报告的 `installation` 初始为 `not_executed`，不能单凭打包成功宣称安装通过。

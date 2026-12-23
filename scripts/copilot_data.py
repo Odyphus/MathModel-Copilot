@@ -44,9 +44,18 @@ def binding(root, reference):
     return {"path": reference, "sha256": hashlib.sha256(content).hexdigest().upper(), "byte_size": len(content)}
 
 
+def _unique_fields(items):
+    result = {}
+    for key, value in items:
+        if key in result:
+            raise DataError("同一对象内出现重复字段：" + key)
+        result[key] = value
+    return result
+
+
 def read_spec(root, reference):
     try:
-        spec = json.loads(project_path(root, reference).read_text(encoding="utf-8-sig"))
+        spec = json.loads(project_path(root, reference).read_text(encoding="utf-8-sig"), object_pairs_hook=_unique_fields)
     except (json.JSONDecodeError, UnicodeError) as exc:
         raise DataError("数据解释文件必须是 UTF-8 JSON") from exc
     if not isinstance(spec, dict) or spec.get("schema_version") != "1.0":
@@ -56,6 +65,8 @@ def read_spec(root, reference):
             raise DataError(label + " 含未知字段或不是对象；检查拼写，不能忽略声明")
     allowed(spec, {"schema_version", "question", "observation_unit", "source", "columns", "unique_keys", "time_axis", "split"}, "数据解释")
     allowed(spec.get("source"), {"path", "sheet", "encoding", "header_row"}, "source")
+    if not isinstance(spec["source"].get("path"), str) or not spec["source"]["path"].strip():
+        raise DataError("source.path 不能为空")
     if not re.fullmatch(r"Q[1-9]\d*", str(spec.get("question", ""))):
         raise DataError("question 必须为 Q1、Q2 等小问标识")
     columns = spec.get("columns")
@@ -65,11 +76,11 @@ def read_spec(root, reference):
         raise DataError("每个列声明必须是对象")
     for c in columns:
         allowed(c, {"name", "source", "type", "unit", "output_unit", "min", "max", "nullable", "fill", "format", "meaning", "power_basis"}, "column")
-        if not isinstance(c.get("name"), str) or not c["name"].strip() or not isinstance(c.get("source"), str):
+        if not isinstance(c.get("name"), str) or not c["name"].strip() or not isinstance(c.get("source"), str) or not c["source"].strip():
             raise DataError("列须声明 name 和 source")
-        if c.get("type") not in {"number", "integer", "string", "date", "time"}:
+        if not isinstance(c.get("type"), str) or c["type"] not in {"number", "integer", "string", "date", "time"}:
             raise DataError("不支持的列类型：" + c["name"])
-        if c.get("fill", "reject") not in {"reject", "forward", "merged"}:
+        if not isinstance(c.get("fill", "reject"), str) or c.get("fill", "reject") not in {"reject", "forward", "merged"}:
             raise DataError("不支持的填充策略")
         if c.get("fill", "reject") != "reject" and c["type"] != "date":
             raise DataError("前向填充只允许明确声明的日期列")
@@ -89,8 +100,8 @@ def read_spec(root, reference):
     if set(names) & {"slot_start", "slot_end", "source_row"}:
         raise DataError("列名占用了适配器保留字段")
     keys = spec.get("unique_keys", [])
-    if not isinstance(keys, list) or any(k not in names for k in keys):
-        raise DataError("unique_keys 必须引用已声明列")
+    if not isinstance(keys, list) or any(k not in names for k in keys) or len(set(keys)) != len(keys):
+        raise DataError("unique_keys 必须引用已声明列且不能重复")
     axis = spec.get("time_axis")
     if axis is not None:
         allowed(axis, {"date_column", "time_column", "label", "interval_minutes", "start", "periods"}, "time_axis")
@@ -106,6 +117,13 @@ def read_spec(root, reference):
         if isinstance(periods, bool) or not isinstance(periods, int) or periods <= 0:
             raise DataError("periods 必须是正整数")
         start = _datetime(axis.get("start"))
+        try:
+            step = timedelta(minutes=interval)
+            if step <= timedelta(0):
+                raise DataError("interval_minutes 小于时间精度")
+            _ = start + periods * step
+        except OverflowError as exc:
+            raise DataError("声明的时间区间超出可表示范围") from exc
         if start.tzinfo is not None:
             raise DataError("本适配器只接受无时区的本地日历时间；时区转换须另行声明处理")
     return spec
@@ -128,8 +146,10 @@ def _read_table(root, source):
     if path.suffix.lower() == ".csv":
         try:
             with path.open(encoding=source.get("encoding", "utf-8-sig"), newline="") as handle:
-                rows = list(csv.reader(handle))
-        except (UnicodeError, LookupError) as exc:
+                rows = list(csv.reader(handle, strict=True))
+        except csv.Error as exc:
+            raise DataError("CSV 引号或字段结构无效") from exc
+        except (UnicodeError, LookupError, TypeError) as exc:
             raise DataError("CSV 编码不匹配；请明确 source.encoding") from exc
         if len(rows) < header_row:
             raise DataError("表格没有声明的表头行")
@@ -177,9 +197,11 @@ def _date(value, column):
     if not isinstance(value, str):
         raise DataError("日期须为 Excel 日期类型或声明格式的文字")
     try:
-        return datetime.strptime(value.strip(), column.get("format", "%Y-%m-%d")).date().isoformat()
-    except ValueError as exc:
+        parsed = datetime.strptime(value.strip(), column.get("format", "%Y-%m-%d"))
+    except (TypeError, ValueError) as exc:
         raise DataError("日期不符合声明格式") from exc
+    # Text and Excel dates must have exactly the same midnight/timezone rule.
+    return _date(parsed, column)
 
 
 def _time(value):
@@ -202,7 +224,7 @@ def _time(value):
         raise DataError("时间超出有效范围") from exc
 
 
-def _unit_factor(column, interval):
+def _unit_ratio(column, interval):
     source = column["unit"].strip()
     target = column.get("output_unit", source)
     if not source or not isinstance(target, str) or not target.strip():
@@ -210,15 +232,21 @@ def _unit_factor(column, interval):
     power = {"W": 1, "kW": 1000, "MW": 1000000}
     energy = {"Wh": 1, "kWh": 1000, "MWh": 1000000}
     if source == target:
-        return 1.0
+        return Fraction(1)
     for dimension in (power, energy):
         if source in dimension and target in dimension:
-            return dimension[source] / dimension[target]
+            return Fraction(dimension[source], dimension[target])
     if source in power and target in energy and interval is not None:
         if column.get("power_basis") != "interval_mean":
             raise DataError("功率转区间能量须明确 power_basis=interval_mean；瞬时测量不能直接视为区间平均")
-        return power[source] * interval / 60 / energy[target]
+        return Fraction(power[source], 60 * energy[target]) * Fraction(str(interval))
     raise DataError(f"不支持或缺少区间时长的单位换算：{source} → {target}")
+
+
+def _unit_factor(column, interval):
+    # Keep JSON reports numeric. Integer conversions use the rational value
+    # directly, so 6 kW for a ten-minute interval gives exactly 1 kWh.
+    return float(_unit_ratio(column, interval))
 
 
 def _parse(value, column, interval):
@@ -242,7 +270,7 @@ def _parse(value, column, interval):
             exact = Decimal(str(value))
             if not exact.is_finite() or exact != exact.to_integral_value():
                 raise DataError("声明的整数列包含非整数或非有限值")
-            scaled = Fraction(int(exact)) * Fraction(str(_unit_factor(column, interval)))
+            scaled = int(exact) * _unit_ratio(column, interval)
             if scaled.denominator != 1:
                 raise DataError("单位换算后的整数列不再是整数；应改为 number")
             number = scaled.numerator
@@ -267,69 +295,143 @@ def _parse(value, column, interval):
     return number
 
 
-def normalize(root, spec):
-    header, source_rows, merges, formula_missing, sheet = _read_table(root, spec.get("source"))
-    if any(not isinstance(h, str) or not h.strip() for h in header) or len(set(header)) != len(header):
+class _Issues:
+    """Count all issues, retain only a bounded set of locations and no cell values."""
+    limit = 20
+
+    def __init__(self):
+        self.samples = []
+        self.counts = {}
+
+    def add(self, code, message, number=None, column=None, first_row=None):
+        self.counts[code] = self.counts.get(code, 0) + 1
+        if len(self.samples) < self.limit:
+            issue = {"kind": code, "message": message}
+            for key, value in (("source_row", number), ("column", column), ("first_row", first_row)):
+                if value is not None:
+                    issue[key] = value
+            self.samples.append(issue)
+
+    def result(self, rows):
+        count = sum(self.counts.values())
+        return {"ok": not count, "written": False, "registered": False, "rows_checked": rows,
+                "issue_count": count, "by_kind": self.counts, "issues": self.samples,
+                "truncated": count > len(self.samples),
+                "next_step": ("先修正附件或声明，再重新检查。原文件没有改动。" if count else
+                              "表格符合当前声明。请再确认观测含义、单位和划分方式，再按需生成新目录。")}
+
+
+def _slot_start(row, axis, step):
+    clock = row[axis["time_column"]]
+    offset = 1 if clock.endswith("+1") else 0
+    stamp = datetime.combine(date.fromisoformat(row[axis["date_column"]]),
+                             time.fromisoformat(clock.removesuffix("+1"))) + timedelta(days=offset)
+    return stamp if axis["label"] == "start" else stamp - step
+
+
+def _cell_value(value, origin, column, previous, merges, formula_missing):
+    name = column["name"]
+    if origin in formula_missing:
+        raise DataError("公式缺少缓存，须先由电子表格软件重算")
+    if _is_missing(value) and column.get("fill") == "merged" and origin in merges:
+        anchor = merges[origin]
+        if anchor[1] != origin[1] or name not in previous or previous[name][1] != anchor:
+            raise DataError("合并日期不是本列已读取的锚点")
+        return previous[name]
+    if _is_missing(value) and column.get("fill") == "forward" and name in previous:
+        return previous[name]
+    return value, origin
+
+
+def normalize(root, spec, *, diagnose=False):
+    header, source_rows, merges, formula_missing, sheet = _read_table(root, spec["source"])
+    if not header or any(not isinstance(h, str) or not h.strip() for h in header) or len(set(header)) != len(header):
         raise DataError("表头为空或重复，须先明确附件的列结构")
     positions = {c["name"]: header.index(c["source"]) for c in spec["columns"] if c["source"] in header}
     if len(positions) != len(spec["columns"]):
         raise DataError("附件缺少声明的源列")
     axis = spec.get("time_axis")
     interval = axis["interval_minutes"] if axis else None
+    if axis:
+        step = timedelta(minutes=interval)
+        expected = _datetime(axis["start"])
+    for column in spec["columns"]:
+        if column["type"] in {"number", "integer"}:
+            _unit_ratio(column, interval)
     rows, locations, fills, previous = [], [], [], {}
-    seen_keys, seen_slots = set(), set()
+    seen_keys, seen_slots = {}, {}
+    issues = _Issues()
+
+    def flag(kind, message, number=None, column=None, first_row=None):
+        if diagnose:
+            issues.add(kind, message, number, column, first_row)
+        else:
+            prefix = f"第 {number} 行 " if number else ""
+            raise DataError(prefix + (column + "：" if column else "") + message)
+
     for number, cells in source_rows:
         if len(cells) != len(header):
-            raise DataError(f"第 {number} 行列数与表头不同")
+            flag("width", "列数与表头不同", number)
+            previous.clear()
+            if axis:
+                expected += step
+            continue
         row, origins = {}, {}
         for column in spec["columns"]:
             name = column["name"]
             index = positions[name]
-            origin = (number, index + 1)
-            value = cells[index]
-            if origin in formula_missing:
-                raise DataError(f"第 {number} 行 {column['source']} 公式缺少缓存，须先由电子表格软件重算")
-            if _is_missing(value) and column.get("fill") == "merged" and origin in merges:
-                anchor = merges[origin]
-                if anchor[1] != index + 1 or name not in previous or previous[name][1] != anchor:
-                    raise DataError(f"第 {number} 行的合并日期不是本列已读取的锚点")
-                value, origin = previous[name]
-            elif _is_missing(value) and column.get("fill") == "forward" and name in previous:
-                value, origin = previous[name]
-            if origin != (number, index + 1):
-                fills.append({"row": number, "column": name, "from_row": origin[0], "policy": column["fill"]})
+            cell = (number, index + 1)
             try:
+                value, origin = _cell_value(cells[index], cell, column, previous, merges, formula_missing)
                 row[name] = _parse(value, column, interval)
             except DataError as exc:
-                raise DataError(f"第 {number} 行 {column['source']}：{exc}") from exc
+                flag("cell", str(exc), number, column["source"])
+                previous.pop(name, None)
+                continue
             if not _is_missing(value):
                 previous[name] = (value, origin)
-            origins[name] = {"row": origin[0], "column": origin[1]}
-        if spec.get("unique_keys"):
-            key = tuple(row[k] for k in spec["unique_keys"])
-            if any(x is None for x in key) or key in seen_keys:
-                raise DataError(f"第 {number} 行缺少唯一键或唯一键重复")
-            seen_keys.add(key)
+            if not diagnose:
+                if origin != cell:
+                    fills.append({"row": number, "column": name, "from_row": origin[0], "policy": column["fill"]})
+                origins[name] = {"row": origin[0], "column": origin[1]}
+        keys = spec.get("unique_keys")
+        if keys and all(k in row for k in keys):
+            key = tuple(row[k] for k in keys)
+            if any(x is None for x in key):
+                flag("missing_key", "缺少唯一键", number)
+            elif key in seen_keys:
+                flag("duplicate_key", "唯一键重复", number, first_row=seen_keys[key])
+            else:
+                seen_keys[key] = number
         if axis:
-            clock = row[axis["time_column"]]
-            offset = 1 if clock.endswith("+1") else 0
-            stamp = datetime.combine(date.fromisoformat(row[axis["date_column"]]), time.fromisoformat(clock.removesuffix("+1"))) + timedelta(days=offset)
-            step = timedelta(minutes=interval)
-            start = stamp if axis["label"] == "start" else stamp - step
+            if axis["date_column"] not in row or axis["time_column"] not in row:
+                expected += step
+                continue
+            try:
+                start = _slot_start(row, axis, step)
+                end = start + step
+            except OverflowError:
+                flag("time_range", "时段超出可表示范围", number)
+                continue
             if start in seen_slots:
-                raise DataError(f"第 {number} 行时间槽重复")
-            expected = _datetime(axis["start"]) + len(rows) * step
-            if start != expected:
-                raise DataError(f"第 {number} 行时间槽缺失、乱序或偏移：应为 {expected.isoformat()}，实际 {start.isoformat()}")
-            seen_slots.add(start)
-            row.update(slot_start=start.isoformat(), slot_end=(start + step).isoformat())
-        row["source_row"] = number
-        rows.append(row)
-        locations.append({"source_row": number, "columns": origins})
-    if not rows:
-        raise DataError("没有数据行")
-    if axis and len(rows) != axis["periods"]:
-        raise DataError(f"时间槽数量不符：预期 {axis['periods']}，实际 {len(rows)}")
+                flag("duplicate_slot", "时间槽重复", number, first_row=seen_slots[start])
+            elif start != expected:
+                flag("slot_alignment", f"时间槽缺失、乱序或偏移，应为 {expected.isoformat()}", number)
+            seen_slots.setdefault(start, number)
+            # Resume at the next actual boundary after a gap. A single omitted
+            # slot must not make every later observation look shifted too.
+            expected = end
+            row.update(slot_start=start.isoformat(), slot_end=end.isoformat())
+        if not diagnose:
+            row["source_row"] = number
+            rows.append(row)
+            locations.append({"source_row": number, "columns": origins})
+    if not source_rows:
+        flag("empty", "没有数据行")
+    if axis and len(source_rows) != axis["periods"]:
+        flag("periods", f"时间槽数量不符，预期 {axis['periods']}，实际 {len(source_rows)}")
+    if diagnose:
+        return issues.result(len(source_rows))
     fields = [{"name": c["name"], "source": c["source"], "data_type": c["type"],
                "meaning": c.get("meaning", c["source"]), "unit": c.get("output_unit", c.get("unit", "calendar" if c["type"] in {"date", "time"} else "text")),
                "source_unit": c.get("unit"), "factor": _unit_factor(c, interval) if c["type"] in {"number", "integer"} else None,
@@ -432,6 +534,8 @@ def parser():
     for action in ("inspect", "prepare"):
         s = sub.add_parser(action)
         s.add_argument("--spec", required=True, help="项目内 UTF-8 JSON；示例 templates/copilot/table_spec.json")
+        if action == "inspect":
+            s.add_argument("--diagnose", action="store_true", help="只读检查整表，按行列列出前 20 个问题，不输出单元格原文")
         if action == "prepare":
             s.add_argument("--output", required=True, help="项目内不存在的输出目录；不覆盖、不登记或核验数学结果")
     return p
@@ -440,7 +544,10 @@ def parser():
 def execute(args):
     if args.action == "prepare":
         return prepare(args.workspace, args.spec, args.output)
-    rows, report = normalize(args.workspace, read_spec(args.workspace, args.spec))
+    spec = read_spec(args.workspace, args.spec)
+    if getattr(args, "diagnose", False):
+        return normalize(args.workspace, spec, diagnose=True)
+    rows, report = normalize(args.workspace, spec)
     report["filled_date_count"] = len(report["filled_dates"])
     report["locations_truncated"] = len(report["locations"]) > 5
     report["filled_dates_truncated"] = len(report["filled_dates"]) > 5
@@ -455,7 +562,11 @@ if __name__ == "__main__":
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
     try:
-        print(json.dumps({"ok": True, "result": execute(parser().parse_args())}, ensure_ascii=False, indent=2, allow_nan=False))
+        result = execute(parser().parse_args())
+        ok = result.get("ok", True)
+        print(json.dumps({"ok": ok, "result": result}, ensure_ascii=False, indent=2, allow_nan=False))
+        if not ok:
+            raise SystemExit(2)
     except (DataError, OSError, KeyError, TypeError, ValueError) as exc:
         print(json.dumps({"ok": False, "message": str(exc)}, ensure_ascii=False))
         raise SystemExit(2)

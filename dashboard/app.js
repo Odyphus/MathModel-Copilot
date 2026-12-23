@@ -210,7 +210,54 @@
     if(!missing.length)return null;
     return `请检查这份结果的指标说明，先向我解释缺少哪些信息，按实际依据补充含义、单位和适用范围；不要从字段名猜测。\n结果记录：${idOf(object)}\n需核对的指标（最多列出 20 项）：\n${JSON.stringify(missing.slice(0,20).map(m=>({metric_path:m.metric_path,meaning:m.label,unit:m.unit,scope:m.scope,declaration_status:m.declaration_status,model_ids:m.metadata_source_ids})),null,2)}\n明确后更新相关 ModelSpec.outputs 的 meaning/unit/scope，使用 metric_path 对应指标。更新会影响后续记录，请先检查影响，再重跑、核验并更新受影响的论文；不要直接修改旧结果或工作台状态。`;
   }
-  const exportsForTests = {recheckGuide,metricHelpRequest,metricRows,validationRows,interactionContext,parameterRows,changeDescription,requirementContext,outputLabel,statusLabel,plainText,questionLabel,questionOf,displayTitle,projectName,stateOf,isUsable,modeLabel,questionGroups,questionProgress,pendingConfirmations,currentProblems,nextAction};
+  // The short, shareable brief contains counts and controlled labels only.
+  // Raw task titles, attachments, feedback, project paths and numbers from
+  // individual results remain in the local workbench.
+  function sameBriefSource(a, b) {
+    return a?.read_only === true && b?.read_only === true &&
+      Number.isInteger(a.revision) && a.revision === b.revision &&
+      ['project_id','state_hash','authority_file_sha256','file_observation_hash']
+        .every(k => typeof a[k] === 'string' && a[k] && a[k] === b[k]);
+  }
+  function progressBrief(source) {
+    const coverage = source.status.requirements, groups = questionGroups(source);
+    const problems = currentProblems(source), decisions = workbench.decisionItems(source);
+    const verified = currentObjects(source).filter(o => o.kind === 'ResultRecord' && isUsable(o));
+    const checked = new Date(source.checked_at);
+    const unlisted = groups.filter(g => !g.requirements.length).length;
+    const lines = [
+      '项目进展简报 · ' + (source.identity?.demo ? '演示项目' : modeLabel(source.identity?.problem?.evaluation_mode)),
+      '核对时间 ' + (Number.isFinite(checked.getTime()) ? checked.toISOString().replace('T',' ').slice(0,19) + ' UTC' : '未提供'),
+      '',
+      coverage.total ? '已登记 ' + coverage.total + ' 项题目要求，其中 ' + coverage.verified + ' 项已核对。' +
+        (unlisted ? '另有 ' + unlisted + ' 问还没列出要求。' : '') : '尚未列出题目要求。',
+      '当前有 ' + verified.length + ' 份已核验结果，' + problems.length + ' 项记录需要重新检查。',
+      ''
+    ];
+    for (const [index, group] of groups.entries()) {
+      const name = /^第\d+问$/.test(group.name) ? group.name : '小问 ' + (index + 1);
+      const valid = group.requirements.filter(r => r.status === 'verified' && r.contract_current !== false).length;
+      const ratio = group.requirements.length ? valid + ' / ' + group.requirements.length + ' 项已核对' : '尚无要求清单';
+      const needsCheck = group.objects.some(o => problems.includes(o)) || group.tasks.some(t => stateOf(t) === 'stale');
+      const action = needsCheck ? '重查受影响的依据和结果' :
+        !group.requirements.length ? '补齐题面要求' :
+        valid === group.requirements.length ? '核对正文是否引用当前结果' :
+        group.results.some(isUsable) ? '把已核验结果逐项对照题目' :
+        group.results.length ? '核验已有结果' :
+        group.model ? '运行模型并登记检查结果' : '明确模型、输入和检查方法';
+      lines.push(name + '　' + ratio + '。' + action + '。');
+    }
+    const outstanding = pendingConfirmations(source).length;
+    if (decisions.length) lines.push('待判断的题意或假设记录有 ' + decisions.length + ' 条。');
+    if (outstanding) lines.push('另请核对工作台中的人工确认事项。');
+    const submission = source.status.submission;
+    lines.push('', submission.ready === true ?
+      '当前程序检查已通过，仍需按赛事要求人工确认提交情况。' :
+      '还不能确认满足提交条件。请在工作台查看待处理项。',
+      '简报只反映上方时间的检查结果。接手后请先刷新工作台。');
+    return lines.join('\n');
+  }
+  const exportsForTests = {progressBrief,sameBriefSource,recheckGuide,metricHelpRequest,metricRows,validationRows,interactionContext,parameterRows,changeDescription,requirementContext,outputLabel,statusLabel,plainText,questionLabel,questionOf,displayTitle,projectName,stateOf,isUsable,modeLabel,questionGroups,questionProgress,pendingConfirmations,currentProblems,nextAction};
   if (typeof module !== 'undefined' && module.exports) { module.exports = exportsForTests; return; }
 
   const $ = id => document.getElementById(id);
@@ -359,6 +406,61 @@
     panel.append(put(el('div','summary-actions'),button('这批变化已看过',()=>{if(loading)return;rememberVisit();renderPreservingReading();},'button'),button('查看本机变化',()=>navigate('changes'),'object-link')));
     panel.append(el('p','muted small','“已看过”只更新本浏览器的阅读标记，不改变任务、采用或核验状态。'));return panel;
   }
+  function briefPanel(source) {
+    const preview = el('pre','brief-text',progressBrief(source));
+    const status = el('p','muted small','仅包含进度和下一步。复制或下载前会重新读取本机记录。');
+    status.setAttribute('role','status');
+    const copy = button('复制简报',() => deliver('copy'));
+    const save = button('下载文本',() => deliver('download'));
+    const output = disclosure('项目进展简报',preview,put(el('div','brief-controls'),copy,save),status);
+    output.classList.add('brief-panel');
+    const compatible = sameBriefSource(source, source) && !window.CopilotData.preview;
+    if (!compatible) {
+      copy.disabled = save.disabled = true;
+      status.textContent = '此预览未连接可复查的本机项目。';
+    }
+    async function deliver(action) {
+      if (loading || !compatible) {
+        status.textContent = '请等待工作台刷新，再重试。';
+        return;
+      }
+      copy.disabled = save.disabled = true;
+      status.textContent = '正在检查项目和绑定文件…';
+      try {
+        const fresh = await window.CopilotData.load();
+        if (!output.isConnected) return;
+        if (loading || !sameBriefSource(source, fresh) || !sameBriefSource(view, fresh)) {
+          preview.textContent = '';
+          status.textContent = '项目或文件已变化。请刷新进展后重新生成简报。';
+          return;
+        }
+        const text = progressBrief(fresh);
+        preview.textContent = text;
+        if (action === 'copy') {
+          try {
+            await navigator.clipboard.writeText(text);
+            status.textContent = '已复制。可以粘贴给队友。';
+          } catch {
+            status.textContent = '浏览器未允许复制，可以选中上文手动复制或下载文本。';
+          }
+        } else {
+          const url = URL.createObjectURL(new Blob(['\uFEFF',text],{type:'text/plain;charset=utf-8'}));
+          const link = el('a');
+          link.href = url;
+          link.download = '项目进展简报.txt';
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url),1000);
+          status.textContent = '已请求浏览器下载文本。';
+        }
+      } catch {
+        preview.textContent = '';
+        status.textContent = '本次未能核对本机记录，没有导出。请检查连接后重试。';
+      } finally {
+        copy.disabled = save.disabled = false;
+      }
+    }
+    return output;
+  }
   function showOverview() {
     const f=put(el('div'),heading('项目总览','看清各问进展、已有成果和下一步。'));
     const changes=returnSummary();if(changes)f.append(changes);
@@ -366,7 +468,7 @@
     const confirmations=pendingConfirmations(view),decisions=workbench.decisionItems(view);
     if(confirmations.length||decisions.length)next.append(button('查看待确认事项',()=>{$('confirmation-list')?.scrollIntoView({block:'start'});},'button'));
     else next.append(button('查看相关工作',()=>navigate(currentProblems(view).length?'results':view.status.current_task&&stateOf(view.tasks[view.status.current_task.id]||view.status.current_task)!=='completed'?'questions':'paper')));
-    f.append(next);
+    f.append(next,briefPanel(view));
     if(decisions.length){const groups=workbench.interpretationGroups(view,decisions),card=group=>decisionCard(group.items[0],group.items),panel=section('需要你判断',groups.length===decisions.length?`${decisions.length} 项已登记事项`:`${groups.length} 项问题 · ${decisions.length} 条各问记录`);panel.id='confirmation-list';panel.classList.add('decision-panel');groups.slice(0,3).forEach(group=>panel.append(card(group)));if(groups.length>3)panel.append(disclosure(`展开其余 ${groups.length-3} 项`,...groups.slice(3).map(card)));f.append(panel);}
     const groups=questionGroups(view),columns=el('div','columns overview-columns'),left=el('div'),right=el('div');
     const questions=section('各小问进展');

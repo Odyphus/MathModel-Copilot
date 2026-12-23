@@ -11,7 +11,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from copilot_forecast import forecasting as f, run, verify
+from copilot_forecast import forecasting as f, overview, run, verify
 
 
 def case():
@@ -32,6 +32,22 @@ class ForecastTests(unittest.TestCase):
         self.assertEqual(result["by_horizon"]["2"]["baseline_MAE"], 6)
         # Overlapping targets are not deduplicated or silently selected.
         self.assertEqual(len({r["target_time"] for r in result["forecasts"]}), 4)
+
+    def test_overview_counts_repeated_targets_and_baseline_losses_without_deduplication(self):
+        rows, policy = case()
+        report = f.rolling_backtest(rows, policy)
+        summary = overview(report)
+        self.assertEqual((summary["forecast_instances"], summary["distinct_target_times"],
+                          summary["repeated_target_instances"]), (6, 4, 2))
+        self.assertEqual([h["better"] for h in summary["by_horizon"]], [3, 3])
+        self.assertEqual([h["minutes"] for h in summary["by_horizon"]], [60, 120])
+        for index, window in enumerate(report["forecasts"]):
+            window["error"] = abs(window["baseline_error"]) + index
+        after = overview(report)
+        self.assertEqual(sum(h["worse"] for h in after["by_horizon"]), 5)
+        self.assertEqual(sum(h["tied"] for h in after["by_horizon"]), 1)
+        self.assertEqual(after["largest_absolute_error"]["absolute_error"], 11)
+        self.assertEqual(after["largest_absolute_error"]["target_time"], report["forecasts"][-1]["target_time"])
 
     def test_future_changes_do_not_change_earlier_predictions_or_fits(self):
         rows, policy = case()
@@ -121,7 +137,29 @@ class ForecastTests(unittest.TestCase):
             (root / "spec.json").write_text(json.dumps(declaration), encoding="utf-8")
             created = run(root, "spec.json", "reports/first.json")
             self.assertFalse(created["verified"])
-            self.assertTrue(verify(root, "spec.json", "reports/first.json")["replayed"])
+            replayed = verify(root, "spec.json", "reports/first.json")
+            self.assertTrue(replayed["replayed"])
+            self.assertFalse(replayed["verified"])
+            self.assertEqual(created["overview"], replayed["overview"])
+            path = root / "reports/first.json"
+            original = path.read_bytes()
+            self.assertNotIn("overview", json.loads(original))
+            altered = json.loads(original)
+            altered["forecasts"][0]["horizon"] = True
+            path.write_text(json.dumps(altered), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "不一致"):
+                verify(root, "spec.json", "reports/first.json")
+            path.write_bytes(original)
+            with (root / "series.csv").open("r", encoding="utf-8") as handle:
+                lines = handle.read().splitlines()
+            lines[0] += ",notes"
+            (root / "ragged.csv").write_text("\n".join(lines), encoding="utf-8")
+            ragged = copy.deepcopy(declaration)
+            ragged["source"]["path"] = "ragged.csv"
+            (root / "ragged.json").write_text(json.dumps(ragged), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "列数"):
+                run(root, "ragged.json", "bad.json")
+            self.assertFalse((root / "bad.json").exists())
             with self.assertRaises(ValueError):
                 run(root, "spec.json", "reports/first.json")
             declaration["policy"]["model"] = "ridge"

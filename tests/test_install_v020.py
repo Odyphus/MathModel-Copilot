@@ -181,9 +181,15 @@ class InstallationV020Tests(unittest.TestCase):
         self.assertEqual(metadata["maintainer"], "Odyphus")
         self.assertEqual(metadata["repository"], "https://github.com/Odyphus/MathModel-Copilot")
         self.assertEqual(metadata["repository_visibility"], "public")
-        self.assertFalse(metadata["published"])
-        self.assertEqual(metadata["status"], "local_development_candidate")
-        self.assertEqual(metadata["distribution_scope"], "local_review_only")
+        # The GitHub preview is public. This does not clear the remaining
+        # redistribution or external host checks for a stable release.
+        self.assertTrue(metadata["published"])
+        self.assertEqual(metadata["status"], "public_github_preview")
+        self.assertEqual(metadata["distribution_scope"], "public_github_preview")
+        self.assertIn("preview", metadata["version"])
+        self.assertEqual(metadata["version"], plugin["version"])
+        self.assertTrue(metadata["release_blockers"])
+        self.assertEqual(plugin["license"], "LicenseRef-Mixed-Review-Only")
         self.assertTrue(metadata["development_base_published"])
         self.assertEqual(metadata["development_baseline"], "0.3.0-preview.2")
         self.assertNotIn("author", plugin)

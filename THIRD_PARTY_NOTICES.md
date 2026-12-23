@@ -1,6 +1,6 @@
 # Third-party notices
 
-The material inherited from upstream mathmodel-skill remains under its original [MIT License](./LICENSE). This does not license the whole derivative. The owner has authorized publishing the v0.3.0-preview.2 test candidate in this public repository; this access decision is not a blanket license grant. Separate rights confirmation remains unresolved; see [LICENSE_SCOPE.md](./LICENSE_SCOPE.md).
+The original [MIT License](./LICENSE) covers the material inherited from upstream mathmodel-skill. The owner has authorized the [current GitHub Preview](./RELEASE_METADATA.json) in this public repository. Separate rights remain unresolved for parts of the derivative. See [LICENSE_SCOPE.md](./LICENSE_SCOPE.md) for details.
 
 ## CUMCM template provenance
 

@@ -199,6 +199,97 @@ class DataAdapterTests(unittest.TestCase):
         self.spec["source"] = {"path": "附件.xlsx", "sheet": "每日数据"}
         self.spec["columns"][0]["fill"] = "merged"
 
+    def test_exact_integer_energy_and_nonintegral_rejection(self):
+        self.spec["columns"][2]["type"] = "integer"
+        self.rows[0][2], self.rows[1][2] = 6, 12
+        self.write_csv()
+        rows, report = self.parsed()
+        self.assertEqual([r["energy"] for r in rows[:2]], [1, 2])
+        self.assertIsInstance(rows[0]["energy"], int)
+        self.assertEqual(report["fields"][2]["factor"], 1 / 6)
+        result = data.prepare(self.root, "spec.json", "norm")
+        contract = json.loads((self.root / result["contract"]).read_text(encoding="utf-8"))
+        self.assertEqual(data.validate_adapter(self.root, contract), [])
+        self.rows[0][2] = 7
+        self.write_csv()
+        with self.assertRaisesRegex(data.DataError, "不再是整数"):
+            self.parsed()
+
+    def test_text_date_does_not_drop_time_or_timezone(self):
+        for value, fmt in [("2026-01-01 08:04", "%Y-%m-%d %H:%M"),
+                           ("2026-01-01 +0800", "%Y-%m-%d %z")]:
+            self.spec["columns"][0]["format"] = fmt
+            self.rows[0][0] = value
+            self.write_csv()
+            with self.assertRaisesRegex(data.DataError, "时区"):
+                self.parsed()
+
+    def test_duplicate_json_fields_and_malformed_csv_are_rejected(self):
+        path = self.root / "spec.json"
+        path.write_text('{"question":"Q1","question":"Q2"}', encoding="utf-8")
+        with self.assertRaisesRegex(data.DataError, "重复字段"):
+            data.read_spec(self.root, "spec.json")
+        (self.root / "附件.csv").write_text('日期,时间,功率\n"2026-01-01,00:10,6', encoding="utf-8")
+        with self.assertRaisesRegex(data.DataError, "CSV"):
+            self.parsed()
+
+    def test_diagnose_reports_cell_and_key_locations_without_raw_cells_or_writes(self):
+        self.spec["unique_keys"] = ["time"]
+        self.rows[2][1] = self.rows[1][1]
+        self.rows[2][2] = "private cell 092"
+        self.rows[8][2] = -3
+        self.write_csv()
+        self.write_spec()
+        before = {x.name: x.read_bytes() for x in self.root.iterdir()}
+        command = [sys.executable, str(ROOT / "scripts/copilot.py"), "--workspace", str(self.root),
+                   "data", "inspect", "--spec", "spec.json", "--diagnose"]
+        completed = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(completed.returncode, 2, completed.stderr)
+        self.assertNotIn("private cell", completed.stdout)
+        reply = json.loads(completed.stdout)
+        self.assertFalse(reply["ok"])
+        report = reply["result"]
+        self.assertEqual(report["rows_checked"], 144)
+        self.assertFalse(report["written"])
+        self.assertFalse(report["registered"])
+        self.assertEqual(report["by_kind"], {"cell": 2, "duplicate_slot": 1, "duplicate_key": 1, "slot_alignment": 1})
+        duplicate = next(i for i in report["issues"] if i["kind"] == "duplicate_key")
+        self.assertEqual((duplicate["source_row"], duplicate["first_row"]), (4, 3))
+        self.assertEqual([i["source_row"] for i in report["issues"] if i.get("column") == "功率"], [4, 10])
+        with self.assertRaises(data.DataError):
+            data.prepare(self.root, "spec.json", "refused")
+        self.assertEqual({x.name: x.read_bytes() for x in self.root.iterdir()}, before)
+        self.rows[2], self.rows[8][2] = ["", "0:30", 60], 60
+        self.write_csv()
+        fixed = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(fixed.returncode, 0, fixed.stderr)
+        self.assertEqual(json.loads(fixed.stdout)["result"]["issue_count"], 0)
+
+    def test_diagnose_does_not_cascade_one_gap_or_swallow_later_errors(self):
+        del self.rows[4]
+        for row in self.rows[:24]:
+            row[2] = ""
+        self.write_csv()
+        report = data.normalize(self.root, self.spec, diagnose=True)
+        self.assertEqual(report["by_kind"], {"slot_alignment": 1, "periods": 1, "cell": 24})
+        self.assertEqual(len(report["issues"]), 20)
+        self.assertTrue(report["truncated"])
+        self.assertEqual(report["issue_count"], 26)
+
+    def test_diagnose_does_not_forward_fill_past_an_invalid_date(self):
+        self.rows[1][0] = "bad date"
+        self.rows[3][0] = "2026-01-01"
+        self.write_csv()
+        report = data.normalize(self.root, self.spec, diagnose=True)
+        self.assertEqual([x["source_row"] for x in report["issues"]], [3, 4])
+
+    def test_diagnose_xlsx_formula_location(self):
+        self.xlsx(formula=True)
+        report = data.normalize(self.root, self.spec, diagnose=True)
+        self.assertEqual(report["issue_count"], 1)
+        self.assertEqual(report["issues"][0]["source_row"], 6)
+        self.assertIn("公式", report["issues"][0]["message"])
+
     def test_xlsx_merged_dates_native_times_and_crossday(self):
         self.xlsx()
         rows, report = self.parsed()

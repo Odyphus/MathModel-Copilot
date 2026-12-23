@@ -1,16 +1,22 @@
 {
-  "current_version": "0.3.0-preview.3.dev4",
+  "current_version": "0.3.0-preview.3.dev5",
   "stable_download": "MathModel-Copilot-latest.zip",
   "compatible_download": "MathModel-Copilot-v0.3-Preview.zip",
-  "versioned_download": "MathModel-Copilot-v0.3.0-preview.3.dev4.zip",
-  "sha256": "6e63282b11a6d9029d20cd4920ae164a0edf1313c2a7a12550f251cb71d080ce",
-  "bytes": 974714,
-  "manifest_files": 282,
-  "source_manifest_sha256": "11f6bdd7252249fa4fbf310766b86cd2af4b7cc5c2c4bce5d51aed8e4777d7cd",
+  "versioned_download": "MathModel-Copilot-v0.3.0-preview.3.dev5.zip",
+  "sha256": "41376f109178d5a1150a7749588cec8dbae1d8f0fa7119e42d316333cc6837be",
+  "bytes": 999813,
+  "manifest_files": 283,
+  "source_manifest_sha256": "48a0c5115cd8de1bbcadd9ee61303a903ad9f2a11bd7ee7a24283599a1bdcf64",
   "single_skill_entry": true,
   "deterministic_two_builds": true,
-  "integrated_remote_base": "ca019479db480d7f74f3deda3b9319a1509f8c35",
+  "integrated_remote_base": "e3b48acf92fee251dbb71553d2cae8ab0ad961ce",
   "history": [
+    {
+      "version": "0.3.0-preview.3.dev4",
+      "path": "MathModel-Copilot-v0.3.0-preview.3.dev4.zip",
+      "sha256": "6e63282b11a6d9029d20cd4920ae164a0edf1313c2a7a12550f251cb71d080ce",
+      "bytes": 974714
+    },
     {
       "version": "0.3.0-preview.2",
       "path": "MathModel-Copilot-v0.3.0-preview.2.zip",

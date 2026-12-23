@@ -7,7 +7,7 @@
   <img src="assets/pixel-readme/00-desktop.webp" alt="MathModel Copilot" width="100%">
 </picture>
 
-https://github.com/user-attachments/assets/d242ac26-cd02-41a1-90f0-f4f30b408803
+https://github.com/user-attachments/assets/30d35a1c-91ac-4360-b7c9-d585b1045d14
 
 <a id="pixel-下载后发给-ai-安装就能开始" name="pixel-下载后发给-ai-安装就能开始"></a>
 
@@ -124,7 +124,7 @@ https://github.com/user-attachments/assets/d242ac26-cd02-41a1-90f0-f4f30b408803
   <img src="assets/pixel-readme/15-desktop.webp" alt="关于当前版本" width="100%">
 </picture>
 
-[本轮验收记录](docs/ACCEPTANCE_V032.md)
+[当前下载 v0.3.0-preview.3.dev5](https://github.com/Odyphus/MathModel-Copilot/raw/refs/heads/main/downloads/MathModel-Copilot-latest.zip) · [本轮验收记录](docs/ACCEPTANCE_PREVIEW_DEV5.md) · [图中旧版验收记录](docs/ACCEPTANCE_V032.md)
 
 <a id="pixel-反馈与参与" name="pixel-反馈与参与"></a>
 
@@ -268,7 +268,7 @@ Skill 引导 AI 将讨论中的关键想法、建模决定和修改意见整理�
 
 ## 关于当前版本
 
-MathModel Copilot 目前处于 **0.3 Preview** 阶段，当前下载包为 **0.3.0-preview.2**，还在根据真实使用中的反馈不断完善。最新修复及实测范围见 [本轮验收记录](docs/ACCEPTANCE_V032.md)。
+MathModel Copilot 目前处于 **0.3 Preview** 阶段，当前下载包为 **[0.3.0-preview.3.dev5](https://github.com/Odyphus/MathModel-Copilot/raw/refs/heads/main/downloads/MathModel-Copilot-latest.zip)**，还在根据真实使用中的反馈不断完善。最新修复及实测范围见 [本轮验收记录](docs/ACCEPTANCE_PREVIEW_DEV5.md)。
 
 作为一个 Skill，它需要与你使用的 AI 和运行环境配合。同样一道题，不同模型给出的分析深度、讲解方式和执行效果可能有所不同。你可以随时告诉 AI 哪些地方没有讲清楚、希望比较哪些方案，以及哪些决定需要先和你讨论。
 

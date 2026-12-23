@@ -137,15 +137,19 @@ class PackageIntegrityTests(unittest.TestCase):
             readme_version = release["development_baseline"]
             self.assertNotEqual(version, readme_version)
         if release.get("status") == "public_github_preview":
-            # Editorial README copy can stay frozen while the stable download
-            # advances. Check the actual public download contract instead.
+            # The pixel illustrations can depict an older baseline. Test the
+            # live text links and the installation guide against this archive.
             index = json.loads((ROOT / "downloads/release-index.json").read_text(encoding="utf-8"))
             self.assertEqual(version, index["current_version"])
             current = ROOT / "downloads" / index["versioned_download"]
             latest = ROOT / "downloads" / index["stable_download"]
             self.assertTrue(current.is_file())
             self.assertEqual(current.read_bytes(), latest.read_bytes())
-            self.assertIn(index["stable_download"], (ROOT / "README.md").read_text(encoding="utf-8"))
+            readme = (ROOT / "README.md").read_text(encoding="utf-8")
+            url = f"{release['repository']}/raw/refs/heads/main/downloads/{index['stable_download']}"
+            self.assertIn(f"[当前下载 v{version}]({url})", readme)
+            self.assertIn(f"[{version}]({url})", readme)
+            self.assertIn(f"**{version}**", (ROOT / "docs/INSTALL.md").read_text(encoding="utf-8"))
         else:
             self.assertIn(
                 f"**{readme_version}**", (ROOT / "README.md").read_text(encoding="utf-8")
@@ -162,6 +166,7 @@ class PackageIntegrityTests(unittest.TestCase):
                    if not target.startswith("#") and not re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", target)}
         self.assertIn("docs/GIT_COLLABORATION.md", targets)
         self.assertIn("docs/ACCEPTANCE_V032.md", targets)
+        self.assertIn("docs/ACCEPTANCE_PREVIEW_DEV5.md", targets)
         self.assertIn("https://github.com/Odyphus/MathModel-Copilot/raw/refs/heads/main/downloads/MathModel-Copilot-latest.zip", raw)
         for target in sorted(targets):
             with self.subTest(target=target):

@@ -1,7 +1,7 @@
 {
   "product": "MathModel Copilot",
-  "version": "0.3.0-preview.3.dev4",
-  "python_distribution_version": "0.3.0rc3.dev4",
+  "version": "0.3.0-preview.3.dev5",
+  "python_distribution_version": "0.3.0rc3.dev5",
   "status": "public_github_preview",
   "maintainer": "Odyphus",
   "repository": "https://github.com/Odyphus/MathModel-Copilot",
@@ -45,6 +45,6 @@
   "development_base_published": true,
   "repository_visibility": "public",
   "repository_created_on": "2026-10-07",
-  "public_preview_update_requested_on": "2026-10-10",
-  "publication_scope": "Owner-authorized public GitHub Preview update of the tested dev4 candidate; existing rights and unverified external workflow limits retained, not stable release acceptance"
+  "public_preview_update_requested_on": "2026-12-23",
+  "publication_scope": "Owner-authorized public GitHub Preview update of the tested dev5 candidate; existing rights and unverified external workflow limits retained, not stable release acceptance"
 }
